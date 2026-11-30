@@ -406,7 +406,9 @@ async function crawl(url, referrer, browserWindow) {
         const {
             metaRobotsRaw = '',
             title = '',
+            titleCount = 0,
             metaDescription = '',
+            metaDescriptionCount = 0,
             metaCanonical = '',
             headings = [],
             ...pluginPageFields
@@ -427,8 +429,10 @@ async function crawl(url, referrer, browserWindow) {
                 status: response.status,
                 url: currentUrl,
                 title: title || '',
+                titleCount: Number(titleCount) || 0,
                 referrers: pageReferrers,
                 metaDescription: metaDescription || '',
+                metaDescriptionCount: Number(metaDescriptionCount) || 0,
                 metaCanonical: metaCanonical || '',
                 contentType: contentType || 'text/html',
                 external: false,

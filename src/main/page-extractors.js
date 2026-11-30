@@ -28,6 +28,14 @@ function collectMetaAttributeValues($, selector) {
     return values;
 }
 
+function countTitleElements($) {
+    return $('title').length;
+}
+
+function countMetaDescriptionElements($) {
+    return $('meta[name="description"]').length;
+}
+
 function extractPageTitle($) {
     let titleEl = $('head > title').first();
     if (!titleEl.length) {
@@ -97,6 +105,8 @@ module.exports = {
     normalizeExtractedText,
     extractElementText,
     collectMetaAttributeValues,
+    countTitleElements,
+    countMetaDescriptionElements,
     extractPageTitle,
     extractMetaDescription,
     extractHeadings,

@@ -6,7 +6,9 @@ const { transformStoredResult } = root;
 
 const PAGE_EXTRACT_FIELDS = [
     'title',
+    'titleCount',
     'metaDescription',
+    'metaDescriptionCount',
     'metaCanonical',
     'headings',
     'ogTitle',
@@ -25,6 +27,9 @@ const PAGE_EXTRACT_FIELDS = [
 function isEmptyExtractField(field, value) {
     if (field === 'headings' || field === 'responseHeaders') {
         return !Array.isArray(value) || value.length === 0;
+    }
+    if (field === 'titleCount' || field === 'metaDescriptionCount' || field === 'emptyImgCount') {
+        return value === undefined || value === null || value === '';
     }
     return value === '' || value === undefined || value === null;
 }

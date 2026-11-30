@@ -62,6 +62,8 @@ function getPresentationHelpers() {
         getTextDuplicateCount,
         getH1Count,
         getH1Texts,
+        getTitleCount,
+        getMetaDescriptionCount,
         isDiscoveredOnly,
         isExternalLink,
         getLinkSourceKind: (entry) => getLinkSourceKind(entry, getScanHostname()),

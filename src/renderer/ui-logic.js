@@ -339,6 +339,16 @@ function normalizeIssueFilter(value) {
     if (value === 'h1-multiple' || value === 'multiple') {
         return 'h1-multiple';
     }
+    if (value === 'title-multiple' || value === 'multiple-title') {
+        return 'title-multiple';
+    }
+    if (
+        value === 'description-multiple'
+        || value === 'meta-description-multiple'
+        || value === 'multiple-description'
+    ) {
+        return 'description-multiple';
+    }
     if (value === 'dup-h1' || value === 'h1') {
         return 'dup-h1';
     }
@@ -397,6 +407,12 @@ function matchesIssueFilterImpl(data, issue, helpers = {}) {
     }
     if (value === 'h1-multiple') {
         return getH1Count(data) > 1;
+    }
+    if (value === 'title-multiple') {
+        return getTitleCount(data) > 1;
+    }
+    if (value === 'description-multiple') {
+        return getMetaDescriptionCount(data) > 1;
     }
     const counts = typeof helpers.getDuplicateCounts === 'function'
         ? helpers.getDuplicateCounts()
@@ -808,6 +824,38 @@ function getH1Count(data) {
     return (data.headings || []).filter((heading) => heading.level === 1).length;
 }
 
+function getTitleCount(data) {
+    const n = Number(data?.titleCount);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function getMetaDescriptionCount(data) {
+    const n = Number(data?.metaDescriptionCount);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function onPageTagCountLabel(count) {
+    const n = Number(count) || 0;
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) {
+        return `${n} тег`;
+    }
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+        return `${n} теги`;
+    }
+    return `${n} тегів`;
+}
+
+function multipleOnPageBadge(count, label) {
+    if (!count || count <= 1) {
+        return '';
+    }
+    const text = onPageTagCountLabel(count);
+    const tip = `Кілька ${label} на цій сторінці: ${count} (має бути 1)`;
+    return `<span class="text-rose-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">${escapeHtml(text)}</span>`;
+}
+
 function normalizeReferrerEntry(item) {
     if (typeof item === 'string') {
         return {
@@ -868,10 +916,14 @@ function h1CellHtml(data, dupCounts) {
     const primary = h1Texts[0];
     const h1Dup = getTextDuplicateCount(primary, dupCounts.h1);
     const fullTitle = escapeHtml(h1Texts.join('\n'));
-    const extra = h1Texts.length > 1
-        ? `<span class="text-zinc-400 ml-1" title="${fullTitle}">+${h1Texts.length - 1}</span>`
-        : '';
-    return `<span title="${fullTitle}">${escapeHtml(primary)}</span>${duplicateCountBadge(h1Dup)}${extra}`;
+    const badges = joinBadges(
+        duplicateCountBadge(h1Dup),
+        h1Texts.length > 1
+            ? `<span class="text-rose-700 font-semibold whitespace-nowrap" title="${fullTitle}">${escapeHtml(onPageTagCountLabel(h1Texts.length))}</span>`
+            : ''
+    );
+    const prefix = badges ? `${badges} ` : '';
+    return `${prefix}<span title="${fullTitle}">${escapeHtml(primary)}</span>`;
 }
 
 function normalizeSourceFilter(value) {
@@ -1298,15 +1350,35 @@ function duplicateCountBadge(count) {
     if (!count || count <= 1) {
         return '';
     }
-    return `<span class="text-amber-600 font-semibold ml-1" title="Таких самих на ${count} сторінках">×${count}</span>`;
+    const tip = `Такий самий текст на ${count} сторінках`;
+    return `<span class="text-amber-600 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">×${count} стор.</span>`;
+}
+
+function joinBadges(...parts) {
+    return parts.filter(Boolean).join(' ');
 }
 
 function titleCellBadge(data, dupCounts) {
     const pageTitle = getPageTitle(data);
+    const onPage = multipleOnPageBadge(getTitleCount(data), 'title');
     if (!pageTitle) {
-        return '';
+        return onPage;
     }
-    return duplicateCountBadge(getTextDuplicateCount(pageTitle, dupCounts.title));
+    return joinBadges(
+        duplicateCountBadge(getTextDuplicateCount(pageTitle, dupCounts.title)),
+        onPage
+    );
+}
+
+function metaDescriptionCellBadge(data, dupCounts) {
+    const onPage = multipleOnPageBadge(getMetaDescriptionCount(data), 'meta description');
+    if (!shouldHavePageTitle(data) || !data.metaDescription) {
+        return onPage;
+    }
+    return joinBadges(
+        duplicateCountBadge(getTextDuplicateCount(data.metaDescription, dupCounts.description)),
+        onPage
+    );
 }
 
 function isExternalOutlink(entry, scanHostname = '') {
@@ -2032,6 +2104,10 @@ const exported = {
     isIndexingBlocked,
     isIndexingAllowed,
     getH1Count,
+    getTitleCount,
+    getMetaDescriptionCount,
+    multipleOnPageBadge,
+    metaDescriptionCellBadge,
     getRowSearchTextImpl,
     matchesSearchFilterImpl,
     passesTableFiltersImpl,

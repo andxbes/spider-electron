@@ -25,6 +25,7 @@ const {
     getRowMetricsImpl,
     isExternalLinkImpl,
     resolveIssueFilter,
+    normalizeIssueFilter,
     passesTableFiltersImpl,
     normalizeContentTypeFilter,
     normalizeSourceFilter,
@@ -36,6 +37,7 @@ const {
     formatCsvUrlListPreview,
     compareRowsImpl,
     duplicateCountBadge,
+    multipleOnPageBadge,
     buildH1DuplicateCounts,
     linkTableSortIndicator,
     getTableViewProfile,
@@ -472,6 +474,33 @@ describe('ui-logic', () => {
         assert.equal(resolveIssueFilter({ duplicate: 'title' }), 'dup-title');
     });
 
+    it('passesTableFiltersImpl issue title-multiple and description-multiple', () => {
+        const multiMeta = {
+            url: 'https://example.com/a',
+            status: 200,
+            fetched: true,
+            title: 'About',
+            titleCount: 2,
+            metaDescription: 'One; Two',
+            metaDescriptionCount: 2,
+        };
+        const singleMeta = {
+            url: 'https://example.com/b',
+            status: 200,
+            fetched: true,
+            title: 'Home',
+            titleCount: 1,
+            metaDescription: 'Home',
+            metaDescriptionCount: 1,
+        };
+        assert.equal(passesTableFiltersImpl(multiMeta, { activeIssueFilter: 'title-multiple' }), true);
+        assert.equal(passesTableFiltersImpl(singleMeta, { activeIssueFilter: 'title-multiple' }), false);
+        assert.equal(passesTableFiltersImpl(multiMeta, { activeIssueFilter: 'description-multiple' }), true);
+        assert.equal(passesTableFiltersImpl(singleMeta, { activeIssueFilter: 'description-multiple' }), false);
+        assert.equal(normalizeIssueFilter('multiple-title'), 'title-multiple');
+        assert.equal(normalizeIssueFilter('meta-description-multiple'), 'description-multiple');
+    });
+
     it('real HTML page still matches HTML tab', () => {
         const row = {
             url: 'https://example.com/about',
@@ -812,7 +841,14 @@ describe('ui-logic', () => {
 
     it('duplicateCountBadge hidden for single occurrence', () => {
         assert.equal(duplicateCountBadge(1), '');
-        assert.match(duplicateCountBadge(3), /×3/);
+        assert.match(duplicateCountBadge(3), /×3 стор\./);
+    });
+
+    it('multipleOnPageBadge labels on-page tag count clearly', () => {
+        assert.equal(multipleOnPageBadge(1, 'meta description'), '');
+        assert.match(multipleOnPageBadge(2, 'meta description'), /2 теги/);
+        assert.match(multipleOnPageBadge(2, 'meta description'), /text-rose-700/);
+        assert.doesNotMatch(multipleOnPageBadge(2, 'meta description'), /×2/);
     });
 
     it('buildH1DuplicateCounts counts entries without external scanResults', () => {

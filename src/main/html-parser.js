@@ -3,6 +3,8 @@ const { collectPageLinks } = require('./link-collector');
 const {
     extractPageTitle,
     extractMetaDescription,
+    countTitleElements,
+    countMetaDescriptionElements,
     extractHeadings,
     extractMetaRobotsRaw,
 } = require('./page-extractors');
@@ -11,7 +13,9 @@ const { extractOgFields } = require('./plugins/og-meta');
 function extractDefaultPageFields($) {
     return {
         title: extractPageTitle($),
+        titleCount: countTitleElements($),
         metaDescription: extractMetaDescription($),
+        metaDescriptionCount: countMetaDescriptionElements($),
         metaCanonical: $('link[rel="canonical"]').attr('href') || '',
         headings: extractHeadings($),
         metaRobotsRaw: extractMetaRobotsRaw($),

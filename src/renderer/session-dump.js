@@ -8,7 +8,9 @@ function cloneResultEntry(data) {
         url: data.url,
         status: data.status,
         title: data.title ?? '',
+        titleCount: Number(data.titleCount) > 0 ? Number(data.titleCount) : 0,
         metaDescription: data.metaDescription ?? '',
+        metaDescriptionCount: Number(data.metaDescriptionCount) > 0 ? Number(data.metaDescriptionCount) : 0,
         metaCanonical: data.metaCanonical ?? '',
         contentType: data.contentType ?? '',
         metaRobots: data.metaRobots ?? '',
@@ -17,7 +19,7 @@ function cloneResultEntry(data) {
         xRobotsTag: data.xRobotsTag ?? '',
         xRobotsTagStatus: data.xRobotsTagStatus ?? 'none',
         xRobotsTagLabel: data.xRobotsTagLabel ?? '',
-        responseHeaders: Array.isArray(data.responseHeaders)
+    responseHeaders: Array.isArray(data.responseHeaders)
             ? data.responseHeaders.map((header) => ({ ...header }))
             : [],
         robotsAllowed: data.robotsAllowed ?? null,
@@ -85,7 +87,9 @@ function cloneResultEntryCompact(data) {
         url: data.url,
         status: data.status,
         title: data.title ?? '',
+        titleCount: Number(data.titleCount) > 0 ? Number(data.titleCount) : 0,
         metaDescription: data.metaDescription ?? '',
+        metaDescriptionCount: Number(data.metaDescriptionCount) > 0 ? Number(data.metaDescriptionCount) : 0,
         metaCanonical: data.metaCanonical ?? '',
         contentType: data.contentType ?? '',
         metaRobots: data.metaRobots ?? '',

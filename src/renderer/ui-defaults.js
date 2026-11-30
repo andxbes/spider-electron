@@ -95,7 +95,11 @@ function buildDefaultTableColumns(ctx) {
             renderCell: (data) => {
                 const dupCounts = getDuplicateCounts();
                 const pageTitle = getPageTitle(data);
-                return `<td class="p-2" title="${escapeHtml(pageTitle)}">${pageTitle ? escapeHtml(pageTitle) : '<span class="text-zinc-400 italic">—</span>'}${titleCellBadge(data, dupCounts)}</td>`;
+                const badges = titleCellBadge(data, dupCounts);
+                const text = pageTitle
+                    ? escapeHtml(pageTitle)
+                    : '<span class="text-zinc-400 italic">—</span>';
+                return `<td class="p-2" title="${escapeHtml(pageTitle)}">${badges}${badges ? ' ' : ''}${text}</td>`;
             },
         },
         {
@@ -105,8 +109,11 @@ function buildDefaultTableColumns(ctx) {
             thLabel: 'Meta Description',
             renderCell: (data) => {
                 const dupCounts = getDuplicateCounts();
-                const descDup = getTextDuplicateCount(data.metaDescription, dupCounts.description);
-                return `<td class="p-2" title="${escapeHtml(data.metaDescription)}">${data.metaDescription ? escapeHtml(data.metaDescription) : '<span class="text-zinc-400 italic">—</span>'}${shouldHavePageTitle(data) ? duplicateCountBadge(descDup) : ''}</td>`;
+                const badges = metaDescriptionCellBadge(data, dupCounts);
+                const text = data.metaDescription
+                    ? escapeHtml(data.metaDescription)
+                    : '<span class="text-zinc-400 italic">—</span>';
+                return `<td class="p-2" title="${escapeHtml(data.metaDescription || '')}">${badges}${badges ? ' ' : ''}${text}</td>`;
             },
         },
         {
@@ -168,6 +175,8 @@ function buildDefaultDetailRows(data, ctx) {
         getTextDuplicateCount,
         getH1Count,
         getH1Texts,
+        getTitleCount,
+        getMetaDescriptionCount,
         isDiscoveredOnly,
         getLinkSourceKind,
         formatLinkSourceKindLabel,
@@ -198,10 +207,40 @@ function buildDefaultDetailRows(data, ctx) {
         ['Content-Type', escapeHtml(data.contentType) || '<span class="text-zinc-400 italic">—</span>'],
         ['Response Time (ms)', data.responseTimeMs ?? '—'],
         ['Resource Type', escapeHtml(formatLinkKindLabel(getResourceKind(data)))],
-        ['Title', getPageTitle(data) ? escapeHtml(getPageTitle(data)) : '<span class="text-zinc-400 italic">—</span>'],
+        [
+            'Title',
+            (() => {
+                const badges = titleCellBadge(data, getDuplicateCounts());
+                const text = getPageTitle(data)
+                    ? escapeHtml(getPageTitle(data))
+                    : '<span class="text-zinc-400 italic">—</span>';
+                return `${badges}${badges ? ' ' : ''}${text}`;
+            })(),
+        ],
         ['Title Length', getPageTitle(data) ? String(getPageTitle(data).length) : '0'],
-        ['Meta Description', escapeHtml(data.metaDescription) || '<span class="text-zinc-400 italic">—</span>'],
+        [
+            'Title Count',
+            getTitleCount(data) > 1
+                ? `<span class="text-rose-700 font-medium">${getTitleCount(data)}</span>`
+                : String(getTitleCount(data)),
+        ],
+        [
+            'Meta Description',
+            (() => {
+                const badges = metaDescriptionCellBadge(data, getDuplicateCounts());
+                const text = data.metaDescription
+                    ? escapeHtml(data.metaDescription)
+                    : '<span class="text-zinc-400 italic">—</span>';
+                return `${badges}${badges ? ' ' : ''}${text}`;
+            })(),
+        ],
         ['Meta Description Length', data.metaDescription ? String(data.metaDescription.length) : '0'],
+        [
+            'Meta Description Count',
+            getMetaDescriptionCount(data) > 1
+                ? `<span class="text-rose-700 font-medium">${getMetaDescriptionCount(data)}</span>`
+                : String(getMetaDescriptionCount(data)),
+        ],
         ['Canonical', data.metaCanonical ? urlCellHtml(data.metaCanonical) : '<span class="text-zinc-400 italic">—</span>'],
         ['Meta robots', formatMetaRobotsDetail(data)],
         ['X-Robots-Tag', formatXRobotsTagDetail(data)],
@@ -235,13 +274,23 @@ function buildDefaultDetailRows(data, ctx) {
     }
 
     const dupCounts = getDuplicateCounts();
+    const pageIssues = [];
+    if (getTitleCount(data) > 1) {
+        pageIssues.push(`<span class="text-rose-700 font-semibold">кілька &lt;title&gt;: ${getTitleCount(data)}</span>`);
+    }
+    if (getMetaDescriptionCount(data) > 1) {
+        pageIssues.push(`<span class="text-rose-700 font-semibold">кілька meta description: ${getMetaDescriptionCount(data)}</span>`);
+    }
+    if (getH1Count(data) > 1) {
+        pageIssues.push(`<span class="text-rose-700 font-semibold">кілька H1: ${getH1Count(data)}</span>`);
+    }
     const titleDup = getTextDuplicateCount(getPageTitle(data), dupCounts.title);
     const descDup = getTextDuplicateCount(data.metaDescription, dupCounts.description);
     if (titleDup > 1) {
-        rows.push(['Дублікатів Title', `<span class="text-amber-600 font-semibold">${titleDup} сторінок</span>`]);
+        pageIssues.push(`<span class="text-amber-600 font-semibold">Title як на ${titleDup} стор.</span>`);
     }
     if (shouldHavePageTitle(data) && descDup > 1) {
-        rows.push(['Дублікатів Meta Description', `<span class="text-amber-600 font-semibold">${descDup} сторінок</span>`]);
+        pageIssues.push(`<span class="text-amber-600 font-semibold">Meta description як на ${descDup} стор.</span>`);
     }
     const h1DupEntries = getH1Texts(data)
         .map((text) => ({
@@ -250,12 +299,14 @@ function buildDefaultDetailRows(data, ctx) {
         }))
         .filter((entry) => entry.count > 1);
     if (h1DupEntries.length) {
-        rows.push([
-            'Дублікатів H1',
+        pageIssues.push(
             h1DupEntries
-                .map((entry) => `${escapeHtml(entry.text)} — ${entry.count} стор.`)
-                .join('<br>'),
-        ]);
+                .map((entry) => `<span class="text-amber-600 font-semibold">H1 «${escapeHtml(entry.text)}» — ${entry.count} стор.</span>`)
+                .join('<br>')
+        );
+    }
+    if (pageIssues.length) {
+        rows.push(['Проблеми', pageIssues.join('<br>')]);
     }
 
     return rows;
@@ -269,6 +320,8 @@ function buildDefaultExportColumns(ctx) {
         getPageTitle,
         getResourceType,
         getH1Count,
+        getTitleCount,
+        getMetaDescriptionCount,
         formatCsvUrlListPreview,
         formatDisplayUrl,
     } = ctx.helpers;
@@ -281,6 +334,8 @@ function buildDefaultExportColumns(ctx) {
         { id: 'robotsRule', header: 'Robots.txt Rule', value: (data) => `"${(data.robotsRule || '').replace(/"/g, '""')}"` },
         { id: 'robotsAllowed', header: 'Robots.txt Allowed', value: (data) => `"${data.robotsAllowed === false ? 'Заборонено' : (data.robotsAllowed ? 'Дозволено' : '')}"` },
         { id: 'h1Count', header: 'H1 Count', value: (data) => `"${getH1Count(data)}"` },
+        { id: 'titleCount', header: 'Title Count', value: (data) => `"${getTitleCount(data)}"` },
+        { id: 'metaDescriptionCount', header: 'Meta Description Count', value: (data) => `"${getMetaDescriptionCount(data)}"` },
         { id: 'contentType', header: 'Content-Type', value: (data) => `"${(data.contentType || '').replace(/"/g, '""')}"` },
         { id: 'responseTimeMs', header: 'Response Time (ms)', value: (data) => `"${data.responseTimeMs ?? ''}"` },
         { id: 'resourceType', header: 'Resource Type', value: (data) => `"${getResourceType(data)}"` },

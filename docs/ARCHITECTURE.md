@@ -1,6 +1,6 @@
 # Spider-Electron — внутрішня документація
 
-> Останнє оновлення: 2026-10-30 (фільтри проблем → лише цільові URL)  
+> Останнє оновлення: 2026-11-30 (бейджі проблем на початку комірки Title/Meta/H1)  
 > Короткий довідник для розробки та правок. Детальніше про підтримку — [DOC_MAINTENANCE.md](./DOC_MAINTENANCE.md).
 
 ## Що це
@@ -306,7 +306,9 @@ Renderer
     relLabel?: string,
   }],
   contentType?: string,
+  titleCount?: number,           // кількість <title> на сторінці
   metaDescription?: string,
+  metaDescriptionCount?: number, // кількість meta name=description
   metaCanonical?: string,
   metaRobots?: string,
   metaRobotsStatus?: 'none' | 'allowed' | 'noindex' | 'nofollow' | 'closed',
@@ -356,7 +358,7 @@ Renderer
 - **Домен** — `#domainFilter`, список hostname з результатів (групи Скан / Піддомени / Зовнішні); можна звузити таблицю й вихідні посилання до одного хоста.
 - Стан фільтрів — `activeContentFilter`, `activeSourceFilter`, `activeDomainFilter` у пам’яті; не скидається під час сканування.
 - Зміна фільтрів **не** перераховує таблицю в тому ж `change`-події: coalescing ~32 мс (idle) / 250 мс (скан). Списки статусів і доменів оновлюються лише коли змінюються результати (кожні 100 сторінок під час скану, кінець скану, дамп), а не при кожному виборі в селекті. Hostname кешується на рядку (`hostname`), щоб не парсити URL на кожен фільтр.
-- Інші фільтри: статус HTTP, індексація, **проблеми** (`empty-src` / порожні зображення, `ext-a-follow` / off-site `<a>` без `nofollow` / `sponsored` / `ugc`, `non-latin` / кирилиця та інша нелатиниця **лише в URL рядка**, `h1-multiple`, `dup-h1` / `dup-title` / `dup-description`). Для `empty-src` і `ext-a-follow` у головній таблиці показуються **лише проблемні цільові URL** (зображення / зовнішні лінки), а не HTML-сторінки з яких вони ведуть — сторінки-джерела видно у «Вхідні посилання» після кліку. При виборі цих двох фільтрів вкладка типу скидається на **Усі** (і джерело — з «внутрішні» на «Усі» для `ext-a-follow`), щоб список не був порожнім. Off-site = інший реєстрований домен (не піддомен скану, не `www`). `<link>` (preload, шрифти, profile) не рахуються. `rel=noopener` / `noreferrer` follow не блокують. Якщо обрано `ext-a-follow`, вкладка «Вихідні посилання» показує лише такі `<a>`. Якщо обрано `non-latin` — лише рядки, чий **власний** URL містить нелатинські літери (явні, percent-encoded UTF-8, punycode `xn--`); title, контент і сторінки-реферери не перевіряються. Латиниця з діакритикою (`café`) не рахується. Окремих селектів H1 і дублікатів більше немає.
+- Інші фільтри: статус HTTP, індексація, **проблеми** (`empty-src` / порожні зображення, `ext-a-follow` / off-site `<a>` без `nofollow` / `sponsored` / `ugc`, `non-latin` / кирилиця та інша нелатиниця **лише в URL рядка**, `h1-multiple`, `title-multiple` / кілька `<title>` на сторінці, `description-multiple` / кілька `meta name=description` на сторінці, `dup-h1` / `dup-title` / `dup-description` / той самий текст на різних сторінках). `titleCount` і `metaDescriptionCount` збирає `page-extractors` під час парсингу HTML. Для `empty-src` і `ext-a-follow` у головній таблиці показуються **лише проблемні цільові URL** (зображення / зовнішні лінки), а не HTML-сторінки з яких вони ведуть — сторінки-джерела видно у «Вхідні посилання» після кліку. При виборі цих двох фільтрів вкладка типу скидається на **Усі** (і джерело — з «внутрішні» на «Усі» для `ext-a-follow`), щоб список не був порожнім. Off-site = інший реєстрований домен (не піддомен скану, не `www`). `<link>` (preload, шрифти, profile) не рахуються. `rel=noopener` / `noreferrer` follow не блокують. Якщо обрано `ext-a-follow`, вкладка «Вихідні посилання» показує лише такі `<a>`. Якщо обрано `non-latin` — лише рядки, чий **власний** URL містить нелатинські літери (явні, percent-encoded UTF-8, punycode `xn--`); title, контент і сторінки-реферери не перевіряються. Латиниця з діакритикою (`café`) не рахується. Окремих селектів H1 і дублікатів більше немає.
 
 Колонки **Внутр.** / **Зовн.** — кількість посилань **з** обраної сторінки (через `referrersMap`: хто посилається **на** URL з цієї сторінки як джерела). **Зовн.** — лише off-site; піддомени рахуються окремо (`subdomainCount` у деталях і CSV).
 
@@ -366,7 +368,7 @@ Renderer
 
 - BOM `\uFEFF` для Excel/кирилиці.
 - **Основна таблиця:** експорт відфільтрованих сторінок; колонки включають Internal/Subdomain/External Links (скорочений preview у комірках).
-- Файл основного експорту: `spider_<hostname>-<content>-<source>[-host-<domain>][-status-…][-idx-…][-empty-src|ext-a-follow|non-latin|h1-multiple|dup-…][-q-…]_YYYY-MM-DD-HH-MM-SS.csv`. `content` / `source` — вкладка типу та фільтр джерела (навіть якщо `all`); `host-<domain>` — лише якщо обрано конкретний домен; статус, індексація, проблема й пошук додаються лише коли не дефолтні.
+- Файл основного експорту: `spider_<hostname>-<content>-<source>[-host-<domain>][-status-…][-idx-…][-empty-src|ext-a-follow|non-latin|h1-multiple|title-multiple|description-multiple|dup-…][-q-…]_YYYY-MM-DD-HH-MM-SS.csv`. `content` / `source` — вкладка типу та фільтр джерела (навіть якщо `all`); `host-<domain>` — лише якщо обрано конкретний домен; статус, індексація, проблема й пошук додаються лише коли не дефолтні. CSV також містить колонки Title Count / Meta Description Count.
 - **Вкладки «Вхідні» / «Вихідні посилання»** (панель деталей): кнопка «Експорт CSV» — повний список посилань окремим файлом (без обмеження довжини комірки). Колонки: Source URL, Tag, rel, Follow, Anchor Text (+ External для вихідних), **Target URL останньою**. Для вхідних Source URL — реферер, Target URL — обрана сторінка; для вихідних навпаки. Сортування як у таблиці вкладки.
 - Ім'я файлу посилань: `<slug>-<rowIndex>-in|out-<contentType>-<sourceFilter>[-<domain>]-YYYY-MM-DD-HH-MM-SS.csv`. `slug` — останній сегмент шляху URL (або hostname), **до 10 символів**; `rowIndex` — 1-based номер рядка в поточній відфільтрованій таблиці (колонка `#`); `contentType` — вкладка Усі/HTML/JS/CSS/Media; `sourceFilter` — Усі/внутрішні/піддомени/зовнішні. Час — старт скану.
 - Дамп: `spider_<hostname>_YYYY-MM-DDTHH-MM-SS.spider.json` — результати + `settings` (усі опції спайдера і `sitemapUrlsText`).
