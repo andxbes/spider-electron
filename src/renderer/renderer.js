@@ -266,6 +266,7 @@ const tableFilters = createTableFilters({
     onFilterChange: requestRefreshTable,
     onPersistWorkspace: scheduleWorkspacePersist,
     compareRowsImpl,
+    compareSearchRelevanceImpl,
     getRowMetrics,
     invalidateDuplicateCounts,
     sanitizeSortState: sanitizeSortStateForContentFilter,

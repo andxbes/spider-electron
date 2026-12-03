@@ -28,6 +28,7 @@ function createTableFilters(deps) {
         onFilterChange,
         onPersistWorkspace,
         compareRowsImpl,
+        compareSearchRelevanceImpl,
         getRowMetrics,
         invalidateDuplicateCounts,
         sanitizeSortState,
@@ -175,6 +176,15 @@ function createTableFilters(deps) {
                 a,
                 b,
                 sortState,
+                scanStore.insertionOrder,
+                sortHelpers,
+            ));
+        } else if (String(activeSearchQuery || '').trim()
+            && typeof compareSearchRelevanceImpl === 'function') {
+            entries.sort((a, b) => compareSearchRelevanceImpl(
+                a,
+                b,
+                activeSearchQuery,
                 scanStore.insertionOrder,
                 sortHelpers,
             ));

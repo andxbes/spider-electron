@@ -52,6 +52,8 @@ const {
     applyTableViewProfile,
     applyIssueLengthColumns,
     resolveLengthColumnKindForIssue,
+    getSearchRelevanceScore,
+    compareSearchRelevanceImpl,
     imageAltCellHtml,
     imageAltSortValue,
 } = require('../../src/renderer/ui-logic');
@@ -585,7 +587,34 @@ describe('ui-logic', () => {
         assert.match(titleLengthBadge(shortTitle), /короткий/);
         assert.match(titleLengthBadge(longTitle), /довгий/);
         assert.match(metaDescriptionLengthBadge(shortDesc), /короткий/);
-        assert.equal(titleLengthBadge(ok), '');
+        assert.match(titleLengthBadge(ok), /text-emerald-700/);
+        assert.match(titleLengthBadge(ok), /\(\d+\)/);
+        assert.match(metaDescriptionLengthBadge(ok), /text-emerald-700/);
+    });
+
+    it('search relevance ranks URL path matches above referrer-only hits', () => {
+        const query = 'why-your-consumers-are-your-m';
+        const target = {
+            url: 'https://spitche.com/ambassador-engagement/why-your-consumers-are-your-most-powerful-marketing-channel-and-how-to-activate-them/',
+            title: 'Article',
+            metaDescription: '',
+        };
+        const home = {
+            url: 'https://spitche.com/',
+            title: 'Home',
+            metaDescription: 'Platform',
+        };
+        const getReferrersForUrl = (url) => {
+            if (url === home.url) {
+                return [{ href: target.url, text: 'Home' }];
+            }
+            return [];
+        };
+        assert.equal(getSearchRelevanceScore(target, query, getReferrersForUrl), 300);
+        assert.equal(getSearchRelevanceScore(home, query, getReferrersForUrl), 50);
+        assert.ok(
+            compareSearchRelevanceImpl(target, home, query, [home.url, target.url], { getReferrersForUrl }) < 0
+        );
     });
 
     it('real HTML page still matches HTML tab', () => {

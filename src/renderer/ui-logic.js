@@ -820,47 +820,61 @@ function classifyMetaDescriptionLengthIssue(data) {
 }
 
 function lengthIssueBadge(kind, length, fieldLabel) {
+    const minLen = fieldLabel === 'Title' ? TITLE_LEN_MIN : META_DESC_LEN_MIN;
+    const maxLen = fieldLabel === 'Title' ? TITLE_LEN_MAX : META_DESC_LEN_MAX;
     if (kind === 'empty') {
         const tip = `${fieldLabel} відсутній або порожній`;
         return `<span class="text-rose-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">порожній</span>`;
     }
     if (kind === 'short') {
-        const tip = `${fieldLabel} занадто короткий: ${length} симв. (мін. ${fieldLabel === 'Title' ? TITLE_LEN_MIN : META_DESC_LEN_MIN})`;
+        const tip = `${fieldLabel} занадто короткий: ${length} симв. (мін. ${minLen})`;
         return `<span class="text-amber-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">короткий (${length})</span>`;
     }
     if (kind === 'long') {
-        const tip = `${fieldLabel} занадто довгий: ${length} симв. (макс. ${fieldLabel === 'Title' ? TITLE_LEN_MAX : META_DESC_LEN_MAX})`;
+        const tip = `${fieldLabel} занадто довгий: ${length} симв. (макс. ${maxLen})`;
         return `<span class="text-amber-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">довгий (${length})</span>`;
+    }
+    if (kind === 'ok') {
+        const tip = `${fieldLabel}: ${length} симв. (норма ${minLen}–${maxLen})`;
+        return `<span class="text-emerald-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">(${length})</span>`;
     }
     return '';
 }
 
 function titleLengthBadge(data) {
-    const issue = classifyTitleLengthIssue(data);
-    if (!issue) {
+    if (!shouldHavePageTitle(data)) {
         return '';
+    }
+    const issue = classifyTitleLengthIssue(data);
+    const len = getPageTitleLength(data);
+    if (!issue) {
+        return lengthIssueBadge('ok', len, 'Title');
     }
     if (issue === 'title-empty') {
         return lengthIssueBadge('empty', 0, 'Title');
     }
     if (issue === 'title-short') {
-        return lengthIssueBadge('short', getPageTitleLength(data), 'Title');
+        return lengthIssueBadge('short', len, 'Title');
     }
-    return lengthIssueBadge('long', getPageTitleLength(data), 'Title');
+    return lengthIssueBadge('long', len, 'Title');
 }
 
 function metaDescriptionLengthBadge(data) {
-    const issue = classifyMetaDescriptionLengthIssue(data);
-    if (!issue) {
+    if (!shouldHavePageTitle(data)) {
         return '';
+    }
+    const issue = classifyMetaDescriptionLengthIssue(data);
+    const len = getMetaDescriptionLength(data);
+    if (!issue) {
+        return lengthIssueBadge('ok', len, 'Meta description');
     }
     if (issue === 'description-empty') {
         return lengthIssueBadge('empty', 0, 'Meta description');
     }
     if (issue === 'description-short') {
-        return lengthIssueBadge('short', getMetaDescriptionLength(data), 'Meta description');
+        return lengthIssueBadge('short', len, 'Meta description');
     }
-    return lengthIssueBadge('long', getMetaDescriptionLength(data), 'Meta description');
+    return lengthIssueBadge('long', len, 'Meta description');
 }
 
 function formatLengthDetailValue(length, minLen, maxLen) {
@@ -874,7 +888,7 @@ function formatLengthDetailValue(length, minLen, maxLen) {
         const cls = n === 0 ? 'text-rose-700' : 'text-amber-700';
         return `<span class="${cls} font-semibold" title="${escapeHtml(tip)}">${n}</span>`;
     }
-    return `<span title="${escapeHtml(tip)}">${n}</span>`;
+    return `<span class="text-emerald-700 font-semibold" title="${escapeHtml(tip)}">${n}</span>`;
 }
 
 function getResourceKind(data) {
@@ -1596,11 +1610,61 @@ function getRowSearchTextImpl(data, getReferrersForUrl = () => []) {
 }
 
 function matchesSearchFilterImpl(data, searchQuery = '', getReferrersForUrl = () => []) {
-    const query = searchQuery.trim().toLowerCase();
+    const query = String(searchQuery || '').trim().toLowerCase();
     if (!query) {
         return true;
     }
     return getRowSearchTextImpl(data, getReferrersForUrl).includes(query);
+}
+
+/**
+ * Higher = better match. Used to put URL hits above pages that only match via referrer href.
+ * Tiers: path 300, full URL 250, title 200, meta 150, other fields / referrers 50.
+ */
+function getSearchRelevanceScore(data, searchQuery = '', getReferrersForUrl = () => []) {
+    const query = String(searchQuery || '').trim().toLowerCase();
+    if (!query) {
+        return 0;
+    }
+    const url = String(data?.url || '').toLowerCase();
+    if (url.includes(query)) {
+        try {
+            const path = new URL(data.url).pathname.toLowerCase();
+            if (path.includes(query)) {
+                return 300;
+            }
+        } catch {
+            // ignore invalid URL
+        }
+        return 250;
+    }
+    const title = String(data?.title || '').toLowerCase();
+    if (title.includes(query)) {
+        return 200;
+    }
+    const meta = String(data?.metaDescription || '').toLowerCase();
+    if (meta.includes(query)) {
+        return 150;
+    }
+    if (getRowSearchTextImpl(data, getReferrersForUrl).includes(query)) {
+        return 50;
+    }
+    return 0;
+}
+
+function compareSearchRelevanceImpl(a, b, searchQuery = '', insertionOrder = [], helpers = {}) {
+    const getReferrersForUrl = helpers.getReferrersForUrl || (() => []);
+    const scoreA = getSearchRelevanceScore(a, searchQuery, getReferrersForUrl);
+    const scoreB = getSearchRelevanceScore(b, searchQuery, getReferrersForUrl);
+    if (scoreA !== scoreB) {
+        return scoreB - scoreA;
+    }
+    const ia = resolveInsertionIndex(a.url, insertionOrder, helpers);
+    const ib = resolveInsertionIndex(b.url, insertionOrder, helpers);
+    if (ia !== ib) {
+        return ia - ib;
+    }
+    return String(a.url || '').localeCompare(String(b.url || ''));
 }
 
 function isImgOutlinkTag(tag) {
@@ -2379,6 +2443,8 @@ const exported = {
     metaDescriptionCellBadge,
     getRowSearchTextImpl,
     matchesSearchFilterImpl,
+    getSearchRelevanceScore,
+    compareSearchRelevanceImpl,
     passesTableFiltersImpl,
     compareRowsImpl,
     compareLinkRowsImpl,
