@@ -100,7 +100,10 @@ function buildDefaultTableColumns(ctx) {
                 const text = pageTitle
                     ? escapeHtml(pageTitle)
                     : '<span class="text-zinc-400 italic">—</span>';
-                return `<td class="p-2" title="${escapeHtml(pageTitle)}">${badges}${badges ? ' ' : ''}${text}</td>`;
+                const badgeLine = badges
+                    ? `<div class="mt-0.5 leading-tight">${badges}</div>`
+                    : '';
+                return `<td class="p-2" title="${escapeHtml(pageTitle)}">${text}${badgeLine}</td>`;
             },
         },
         {
@@ -117,7 +120,10 @@ function buildDefaultTableColumns(ctx) {
                 const text = desc
                     ? escapeHtml(desc)
                     : '<span class="text-zinc-400 italic">—</span>';
-                return `<td class="p-2" title="${escapeHtml(desc)}">${badges}${badges ? ' ' : ''}${text}</td>`;
+                const badgeLine = badges
+                    ? `<div class="mt-0.5 leading-tight">${badges}</div>`
+                    : '';
+                return `<td class="p-2" title="${escapeHtml(desc)}">${text}${badgeLine}</td>`;
             },
         },
         {
@@ -221,7 +227,9 @@ function buildDefaultDetailRows(data, ctx) {
                 const text = getPageTitle(data)
                     ? escapeHtml(getPageTitle(data))
                     : '<span class="text-zinc-400 italic">—</span>';
-                return `${badges}${badges ? ' ' : ''}${text}`;
+                return badges
+                    ? `${text}<div class="mt-0.5 leading-tight">${badges}</div>`
+                    : text;
             })(),
         ],
         ['Title Length', formatLengthDetailValue(getPageTitleLength(data), TITLE_LEN_MIN, TITLE_LEN_MAX)],
@@ -239,7 +247,9 @@ function buildDefaultDetailRows(data, ctx) {
                 const text = desc
                     ? escapeHtml(desc)
                     : '<span class="text-zinc-400 italic">—</span>';
-                return `${badges}${badges ? ' ' : ''}${text}`;
+                return badges
+                    ? `${text}<div class="mt-0.5 leading-tight">${badges}</div>`
+                    : text;
             })(),
         ],
         ['Meta Description Length', formatLengthDetailValue(getMetaDescriptionLength(data), META_DESC_LEN_MIN, META_DESC_LEN_MAX)],
