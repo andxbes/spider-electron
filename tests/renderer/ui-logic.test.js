@@ -50,6 +50,8 @@ const {
     linkTableSortIndicator,
     getTableViewProfile,
     applyTableViewProfile,
+    applyIssueLengthColumns,
+    resolveLengthColumnKindForIssue,
     imageAltCellHtml,
     imageAltSortValue,
 } = require('../../src/renderer/ui-logic');
@@ -667,6 +669,39 @@ describe('ui-logic', () => {
         assert.ok(asset.some((col) => col.id === 'contentType'));
         assert.ok(!asset.some((col) => col.id === 'h1'));
         assert.ok(!asset.some((col) => col.id === 'ogTitle'));
+    });
+
+    it('applyIssueLengthColumns inserts length column for title/meta filters', () => {
+        const baseColumns = [
+            { id: 'title' },
+            { id: 'metaDescription' },
+            { id: 'linkCount' },
+        ];
+        assert.equal(resolveLengthColumnKindForIssue('title-short'), 'title');
+        assert.equal(resolveLengthColumnKindForIssue('description-long'), 'description');
+        assert.equal(resolveLengthColumnKindForIssue('dup-title'), null);
+
+        const withTitleLen = applyIssueLengthColumns(baseColumns, 'title-empty');
+        assert.deepEqual(withTitleLen.map((col) => col.id), [
+            'title',
+            'titleLength',
+            'metaDescription',
+            'linkCount',
+        ]);
+        assert.equal(withTitleLen[1].sortKey, 'titleLength');
+
+        const withMetaLen = applyIssueLengthColumns(baseColumns, 'description-short');
+        assert.deepEqual(withMetaLen.map((col) => col.id), [
+            'title',
+            'metaDescription',
+            'metaDescriptionLength',
+            'linkCount',
+        ]);
+
+        assert.deepEqual(
+            applyIssueLengthColumns(baseColumns, 'all').map((col) => col.id),
+            ['title', 'metaDescription', 'linkCount']
+        );
     });
 
     it('imageAltCellHtml shows missing and empty alt states', () => {

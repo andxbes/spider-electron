@@ -65,6 +65,7 @@ function createTableView(deps) {
             helpers: deps.getTableHelpers(),
             sortState: deps.getSortState(),
             contentFilter: deps.getActiveContentFilter?.() || 'all',
+            issueFilter: deps.getActiveIssueFilter?.() || 'all',
         };
     }
 

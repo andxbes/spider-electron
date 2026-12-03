@@ -1856,6 +1856,73 @@ function applyTableViewProfile(columns, profile, helpers = {}) {
     return columns;
 }
 
+function isTitleLengthIssueFilter(issue) {
+    const value = normalizeIssueFilter(issue);
+    return value === 'title-empty' || value === 'title-short' || value === 'title-long';
+}
+
+function isMetaDescriptionLengthIssueFilter(issue) {
+    const value = normalizeIssueFilter(issue);
+    return value === 'description-empty'
+        || value === 'description-short'
+        || value === 'description-long';
+}
+
+function resolveLengthColumnKindForIssue(issue) {
+    if (isTitleLengthIssueFilter(issue)) {
+        return 'title';
+    }
+    if (isMetaDescriptionLengthIssueFilter(issue)) {
+        return 'description';
+    }
+    return null;
+}
+
+function buildTitleLengthTableColumn() {
+    return {
+        id: 'titleLength',
+        sortKey: 'titleLength',
+        cellNowrap: true,
+        minWidth: 72,
+        thClass: 'sortable-th p-2 font-semibold cursor-pointer select-none hover:bg-zinc-200 text-center',
+        thLabel: 'Title Length',
+        renderCell: (data) => (
+            `<td class="p-2 text-center">${formatLengthDetailValue(getPageTitleLength(data), TITLE_LEN_MIN, TITLE_LEN_MAX)}</td>`
+        ),
+    };
+}
+
+function buildMetaDescriptionLengthTableColumn() {
+    return {
+        id: 'metaDescriptionLength',
+        sortKey: 'metaDescriptionLength',
+        cellNowrap: true,
+        minWidth: 88,
+        thClass: 'sortable-th p-2 font-semibold cursor-pointer select-none hover:bg-zinc-200 text-center',
+        thLabel: 'Meta Length',
+        renderCell: (data) => (
+            `<td class="p-2 text-center">${formatLengthDetailValue(getMetaDescriptionLength(data), META_DESC_LEN_MIN, META_DESC_LEN_MAX)}</td>`
+        ),
+    };
+}
+
+function applyIssueLengthColumns(columns, issueFilter = 'all') {
+    const kind = resolveLengthColumnKindForIssue(issueFilter);
+    if (!kind || !Array.isArray(columns)) {
+        return columns;
+    }
+    if (kind === 'title') {
+        if (columns.some((col) => col.id === 'titleLength')) {
+            return columns;
+        }
+        return insertTableColumnAfter(columns, 'title', buildTitleLengthTableColumn());
+    }
+    if (columns.some((col) => col.id === 'metaDescriptionLength')) {
+        return columns;
+    }
+    return insertTableColumnAfter(columns, 'metaDescription', buildMetaDescriptionLengthTableColumn());
+}
+
 function passesTableFiltersImpl(data, ctx) {
     const {
         activeSearchQuery = '',
@@ -2080,6 +2147,10 @@ function compareRowsImpl(a, b, sortState = { column: null, direction: 'asc' }, i
             va = getPageTitle(a).toLowerCase();
             vb = getPageTitle(b).toLowerCase();
             break;
+        case 'titleLength':
+            va = getPageTitleLength(a);
+            vb = getPageTitleLength(b);
+            break;
         case 'h1':
             va = getPrimaryH1Text(a).toLowerCase();
             vb = getPrimaryH1Text(b).toLowerCase();
@@ -2087,6 +2158,11 @@ function compareRowsImpl(a, b, sortState = { column: null, direction: 'asc' }, i
         case 'metaDescription':
             va = (a.metaDescription || '').toLowerCase();
             vb = (b.metaDescription || '').toLowerCase();
+            break;
+        case 'metaDescriptionLength':
+        case 'metaLength':
+            va = getMetaDescriptionLength(a);
+            vb = getMetaDescriptionLength(b);
             break;
         case 'linkCount':
         case 'links':
@@ -2284,6 +2360,12 @@ const exported = {
     isImgOutlinkTag,
     getTableViewProfile,
     applyTableViewProfile,
+    isTitleLengthIssueFilter,
+    isMetaDescriptionLengthIssueFilter,
+    resolveLengthColumnKindForIssue,
+    buildTitleLengthTableColumn,
+    buildMetaDescriptionLengthTableColumn,
+    applyIssueLengthColumns,
     imageAltCellHtml,
     imageAltSortValue,
     compareImageAltSortImpl,

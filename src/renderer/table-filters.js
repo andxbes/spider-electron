@@ -596,8 +596,27 @@ function createTableFilters(deps) {
                 ) {
                     setActiveContentFilter('all');
                 }
+                if (
+                    (
+                        isTitleLengthIssueFilter(activeIssueFilter)
+                        || isMetaDescriptionLengthIssueFilter(activeIssueFilter)
+                    )
+                    && (
+                        activeContentFilter === 'javascript'
+                        || activeContentFilter === 'css'
+                        || activeContentFilter === 'media'
+                    )
+                ) {
+                    setActiveContentFilter('html');
+                }
                 if (activeIssueFilter === 'ext-a-follow' && activeSourceFilter === 'internal') {
                     setActiveSourceFilter('all');
+                }
+                if (typeof sanitizeSortState === 'function') {
+                    sanitizeSortState();
+                }
+                if (typeof deps.onTableHeadRefresh === 'function') {
+                    deps.onTableHeadRefresh();
                 }
                 scheduleFilterRefresh();
                 if (typeof onPersistWorkspace === 'function') {
@@ -640,6 +659,7 @@ function createTableFilters(deps) {
         hasActiveLinkFilters,
         getFilteredOutgoingLinks,
         getActiveContentFilter: () => activeContentFilter,
+        getActiveIssueFilter: () => activeIssueFilter,
         updateStatusFilterOptions,
         resetTableFilters,
         applyFilterState,

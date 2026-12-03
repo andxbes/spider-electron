@@ -235,6 +235,7 @@ function sanitizeSortStateForContentFilter() {
         helpers: getPresentationHelpers(),
         sortState,
         contentFilter: tableFilters.getActiveContentFilter(),
+        issueFilter: tableFilters.getActiveIssueFilter(),
     });
     const sortKey = sortState.column;
     if (!sortKey) {
@@ -295,6 +296,7 @@ tableView = createTableView({
     getTableHelpers: getPresentationHelpers,
     getSortState: () => sortState,
     getActiveContentFilter: () => tableFilters.getActiveContentFilter(),
+    getActiveIssueFilter: () => tableFilters.getActiveIssueFilter(),
     getScanResultsSize: () => scanStore.scanResults.size,
     onTableSortChange: (col) => tableFilters.onTableSortChange(col),
 });

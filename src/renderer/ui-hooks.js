@@ -30,7 +30,8 @@ function transformStoredResult(ctx, result) {
 function resolveTableColumns(ctx) {
     const columns = uiHookRegistry.runWaterfallSync(UI_HOOKS.TABLE_COLUMNS, ctx, null) || [];
     const profile = getTableViewProfile(ctx.contentFilter || 'all');
-    return applyTableViewProfile(columns, profile, ctx.helpers || {});
+    const profiled = applyTableViewProfile(columns, profile, ctx.helpers || {});
+    return applyIssueLengthColumns(profiled, ctx.issueFilter || 'all');
 }
 
 function resolveDetailRows(ctx, data) {
