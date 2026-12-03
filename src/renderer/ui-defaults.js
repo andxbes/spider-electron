@@ -10,6 +10,7 @@ function buildDefaultTableColumns(ctx) {
         getRowMetrics,
         getDuplicateCounts,
         getPageTitle,
+        getMetaDescription,
         shouldHavePageTitle,
         getTextDuplicateCount,
         getH1Count,
@@ -110,10 +111,13 @@ function buildDefaultTableColumns(ctx) {
             renderCell: (data) => {
                 const dupCounts = getDuplicateCounts();
                 const badges = metaDescriptionCellBadge(data, dupCounts);
-                const text = data.metaDescription
-                    ? escapeHtml(data.metaDescription)
+                const desc = typeof getMetaDescription === 'function'
+                    ? getMetaDescription(data)
+                    : String(data.metaDescription || '').trim();
+                const text = desc
+                    ? escapeHtml(desc)
                     : '<span class="text-zinc-400 italic">—</span>';
-                return `<td class="p-2" title="${escapeHtml(data.metaDescription || '')}">${badges}${badges ? ' ' : ''}${text}</td>`;
+                return `<td class="p-2" title="${escapeHtml(desc)}">${badges}${badges ? ' ' : ''}${text}</td>`;
             },
         },
         {
@@ -171,6 +175,9 @@ function buildDefaultDetailRows(data, ctx) {
         getRowMetrics,
         getDuplicateCounts,
         getPageTitle,
+        getMetaDescription,
+        getPageTitleLength,
+        getMetaDescriptionLength,
         shouldHavePageTitle,
         getTextDuplicateCount,
         getH1Count,
@@ -217,7 +224,7 @@ function buildDefaultDetailRows(data, ctx) {
                 return `${badges}${badges ? ' ' : ''}${text}`;
             })(),
         ],
-        ['Title Length', getPageTitle(data) ? String(getPageTitle(data).length) : '0'],
+        ['Title Length', formatLengthDetailValue(getPageTitleLength(data), TITLE_LEN_MIN, TITLE_LEN_MAX)],
         [
             'Title Count',
             getTitleCount(data) > 1
@@ -228,13 +235,14 @@ function buildDefaultDetailRows(data, ctx) {
             'Meta Description',
             (() => {
                 const badges = metaDescriptionCellBadge(data, getDuplicateCounts());
-                const text = data.metaDescription
-                    ? escapeHtml(data.metaDescription)
+                const desc = getMetaDescription(data);
+                const text = desc
+                    ? escapeHtml(desc)
                     : '<span class="text-zinc-400 italic">—</span>';
                 return `${badges}${badges ? ' ' : ''}${text}`;
             })(),
         ],
-        ['Meta Description Length', data.metaDescription ? String(data.metaDescription.length) : '0'],
+        ['Meta Description Length', formatLengthDetailValue(getMetaDescriptionLength(data), META_DESC_LEN_MIN, META_DESC_LEN_MAX)],
         [
             'Meta Description Count',
             getMetaDescriptionCount(data) > 1
@@ -284,8 +292,16 @@ function buildDefaultDetailRows(data, ctx) {
     if (getH1Count(data) > 1) {
         pageIssues.push(`<span class="text-rose-700 font-semibold">кілька H1: ${getH1Count(data)}</span>`);
     }
+    const titleLenBadge = titleLengthBadge(data);
+    if (titleLenBadge) {
+        pageIssues.push(`<span class="font-semibold">Title: ${titleLenBadge}</span>`);
+    }
+    const descLenBadge = metaDescriptionLengthBadge(data);
+    if (descLenBadge) {
+        pageIssues.push(`<span class="font-semibold">Meta description: ${descLenBadge}</span>`);
+    }
     const titleDup = getTextDuplicateCount(getPageTitle(data), dupCounts.title);
-    const descDup = getTextDuplicateCount(data.metaDescription, dupCounts.description);
+    const descDup = getTextDuplicateCount(getMetaDescription(data), dupCounts.description);
     if (titleDup > 1) {
         pageIssues.push(`<span class="text-amber-600 font-semibold">Title як на ${titleDup} стор.</span>`);
     }

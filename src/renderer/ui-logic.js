@@ -31,6 +31,16 @@ const OUTLINK_FONT_EXTENSIONS = new Set(['woff', 'woff2', 'ttf', 'eot', 'otf']);
 const OUTLINK_PLUGIN_EXTENSIONS = new Set(['swf', 'flv']);
 const OUTLINK_HTML_EXTENSIONS = new Set(['html', 'htm', 'php', 'asp', 'aspx', 'jsp', 'shtml']);
 
+/**
+ * SEO length thresholds (characters).
+ * Title: weak/short &lt;30, truncate risk &gt;60 (ціль ~50–60).
+ * Meta description: short &lt;120 (ціль ~120–160, sweet 140–155), long &gt;160.
+ */
+const TITLE_LEN_MIN = 30;
+const TITLE_LEN_MAX = 60;
+const META_DESC_LEN_MIN = 120;
+const META_DESC_LEN_MAX = 160;
+
 function getLinkSourceKind(entry, scanHostname = '') {
     const url = entry?.url || entry?.href || '';
     if (isEmptyImageUrl(url) || entry?.emptySrc === true) {
@@ -349,6 +359,41 @@ function normalizeIssueFilter(value) {
     ) {
         return 'description-multiple';
     }
+    if (
+        value === 'title-empty'
+        || value === 'empty-title'
+        || value === 'missing-title'
+    ) {
+        return 'title-empty';
+    }
+    if (value === 'title-short' || value === 'short-title') {
+        return 'title-short';
+    }
+    if (value === 'title-long' || value === 'long-title') {
+        return 'title-long';
+    }
+    if (
+        value === 'description-empty'
+        || value === 'meta-description-empty'
+        || value === 'empty-description'
+        || value === 'missing-description'
+    ) {
+        return 'description-empty';
+    }
+    if (
+        value === 'description-short'
+        || value === 'meta-description-short'
+        || value === 'short-description'
+    ) {
+        return 'description-short';
+    }
+    if (
+        value === 'description-long'
+        || value === 'meta-description-long'
+        || value === 'long-description'
+    ) {
+        return 'description-long';
+    }
     if (value === 'dup-h1' || value === 'h1') {
         return 'dup-h1';
     }
@@ -414,6 +459,24 @@ function matchesIssueFilterImpl(data, issue, helpers = {}) {
     if (value === 'description-multiple') {
         return getMetaDescriptionCount(data) > 1;
     }
+    if (value === 'title-empty') {
+        return classifyTitleLengthIssue(data) === 'title-empty';
+    }
+    if (value === 'title-short') {
+        return classifyTitleLengthIssue(data) === 'title-short';
+    }
+    if (value === 'title-long') {
+        return classifyTitleLengthIssue(data) === 'title-long';
+    }
+    if (value === 'description-empty') {
+        return classifyMetaDescriptionLengthIssue(data) === 'description-empty';
+    }
+    if (value === 'description-short') {
+        return classifyMetaDescriptionLengthIssue(data) === 'description-short';
+    }
+    if (value === 'description-long') {
+        return classifyMetaDescriptionLengthIssue(data) === 'description-long';
+    }
     const counts = typeof helpers.getDuplicateCounts === 'function'
         ? helpers.getDuplicateCounts()
         : { h1: new Map(), title: new Map(), description: new Map() };
@@ -424,7 +487,7 @@ function matchesIssueFilterImpl(data, issue, helpers = {}) {
         return hasDuplicateField(getPageTitle(data), counts.title);
     }
     if (value === 'dup-description') {
-        return hasDuplicateField(data.metaDescription, counts.description);
+        return hasDuplicateField(getMetaDescription(data), counts.description);
     }
     return true;
 }
@@ -705,6 +768,113 @@ function getPageTitle(data) {
         return '';
     }
     return String(data.title || '').trim();
+}
+
+function getMetaDescription(data) {
+    if (!shouldHavePageTitle(data)) {
+        return '';
+    }
+    return String(data.metaDescription || '').trim();
+}
+
+function getPageTitleLength(data) {
+    return getPageTitle(data).length;
+}
+
+function getMetaDescriptionLength(data) {
+    return getMetaDescription(data).length;
+}
+
+function classifyTitleLengthIssue(data) {
+    if (!shouldHavePageTitle(data)) {
+        return null;
+    }
+    const len = getPageTitleLength(data);
+    if (len === 0) {
+        return 'title-empty';
+    }
+    if (len < TITLE_LEN_MIN) {
+        return 'title-short';
+    }
+    if (len > TITLE_LEN_MAX) {
+        return 'title-long';
+    }
+    return null;
+}
+
+function classifyMetaDescriptionLengthIssue(data) {
+    if (!shouldHavePageTitle(data)) {
+        return null;
+    }
+    const len = getMetaDescriptionLength(data);
+    if (len === 0) {
+        return 'description-empty';
+    }
+    if (len < META_DESC_LEN_MIN) {
+        return 'description-short';
+    }
+    if (len > META_DESC_LEN_MAX) {
+        return 'description-long';
+    }
+    return null;
+}
+
+function lengthIssueBadge(kind, length, fieldLabel) {
+    if (kind === 'empty') {
+        const tip = `${fieldLabel} відсутній або порожній`;
+        return `<span class="text-rose-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">порожній</span>`;
+    }
+    if (kind === 'short') {
+        const tip = `${fieldLabel} занадто короткий: ${length} симв. (мін. ${fieldLabel === 'Title' ? TITLE_LEN_MIN : META_DESC_LEN_MIN})`;
+        return `<span class="text-amber-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">короткий (${length})</span>`;
+    }
+    if (kind === 'long') {
+        const tip = `${fieldLabel} занадто довгий: ${length} симв. (макс. ${fieldLabel === 'Title' ? TITLE_LEN_MAX : META_DESC_LEN_MAX})`;
+        return `<span class="text-amber-700 font-semibold whitespace-nowrap" title="${escapeHtml(tip)}">довгий (${length})</span>`;
+    }
+    return '';
+}
+
+function titleLengthBadge(data) {
+    const issue = classifyTitleLengthIssue(data);
+    if (!issue) {
+        return '';
+    }
+    if (issue === 'title-empty') {
+        return lengthIssueBadge('empty', 0, 'Title');
+    }
+    if (issue === 'title-short') {
+        return lengthIssueBadge('short', getPageTitleLength(data), 'Title');
+    }
+    return lengthIssueBadge('long', getPageTitleLength(data), 'Title');
+}
+
+function metaDescriptionLengthBadge(data) {
+    const issue = classifyMetaDescriptionLengthIssue(data);
+    if (!issue) {
+        return '';
+    }
+    if (issue === 'description-empty') {
+        return lengthIssueBadge('empty', 0, 'Meta description');
+    }
+    if (issue === 'description-short') {
+        return lengthIssueBadge('short', getMetaDescriptionLength(data), 'Meta description');
+    }
+    return lengthIssueBadge('long', getMetaDescriptionLength(data), 'Meta description');
+}
+
+function formatLengthDetailValue(length, minLen, maxLen) {
+    const n = Number(length) || 0;
+    const tip = n === 0
+        ? 'Порожнє значення'
+        : (n < minLen
+            ? `Занадто коротке (мін. ${minLen})`
+            : (n > maxLen ? `Занадто довге (макс. ${maxLen})` : `У межах ${minLen}–${maxLen}`));
+    if (n === 0 || n < minLen || n > maxLen) {
+        const cls = n === 0 ? 'text-rose-700' : 'text-amber-700';
+        return `<span class="${cls} font-semibold" title="${escapeHtml(tip)}">${n}</span>`;
+    }
+    return `<span title="${escapeHtml(tip)}">${n}</span>`;
 }
 
 function getResourceKind(data) {
@@ -1361,22 +1531,27 @@ function joinBadges(...parts) {
 function titleCellBadge(data, dupCounts) {
     const pageTitle = getPageTitle(data);
     const onPage = multipleOnPageBadge(getTitleCount(data), 'title');
+    const lengthBadge = titleLengthBadge(data);
     if (!pageTitle) {
-        return onPage;
+        return joinBadges(lengthBadge, onPage);
     }
     return joinBadges(
+        lengthBadge,
         duplicateCountBadge(getTextDuplicateCount(pageTitle, dupCounts.title)),
         onPage
     );
 }
 
 function metaDescriptionCellBadge(data, dupCounts) {
+    const metaDescription = getMetaDescription(data);
     const onPage = multipleOnPageBadge(getMetaDescriptionCount(data), 'meta description');
-    if (!shouldHavePageTitle(data) || !data.metaDescription) {
-        return onPage;
+    const lengthBadge = metaDescriptionLengthBadge(data);
+    if (!metaDescription) {
+        return joinBadges(lengthBadge, onPage);
     }
     return joinBadges(
-        duplicateCountBadge(getTextDuplicateCount(data.metaDescription, dupCounts.description)),
+        lengthBadge,
+        duplicateCountBadge(getTextDuplicateCount(metaDescription, dupCounts.description)),
         onPage
     );
 }
@@ -2051,6 +2226,18 @@ const exported = {
     isDiscoveredOnly,
     shouldHavePageTitle,
     getPageTitle,
+    getMetaDescription,
+    getPageTitleLength,
+    getMetaDescriptionLength,
+    classifyTitleLengthIssue,
+    classifyMetaDescriptionLengthIssue,
+    titleLengthBadge,
+    metaDescriptionLengthBadge,
+    formatLengthDetailValue,
+    TITLE_LEN_MIN,
+    TITLE_LEN_MAX,
+    META_DESC_LEN_MIN,
+    META_DESC_LEN_MAX,
     getResourceKind,
     getResourceType,
     isExternalUrlImpl,

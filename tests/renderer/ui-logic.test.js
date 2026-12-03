@@ -27,6 +27,14 @@ const {
     resolveIssueFilter,
     normalizeIssueFilter,
     passesTableFiltersImpl,
+    classifyTitleLengthIssue,
+    classifyMetaDescriptionLengthIssue,
+    titleLengthBadge,
+    metaDescriptionLengthBadge,
+    TITLE_LEN_MIN,
+    TITLE_LEN_MAX,
+    META_DESC_LEN_MIN,
+    META_DESC_LEN_MAX,
     normalizeContentTypeFilter,
     normalizeSourceFilter,
     getResourceKind,
@@ -499,6 +507,83 @@ describe('ui-logic', () => {
         assert.equal(passesTableFiltersImpl(singleMeta, { activeIssueFilter: 'description-multiple' }), false);
         assert.equal(normalizeIssueFilter('multiple-title'), 'title-multiple');
         assert.equal(normalizeIssueFilter('meta-description-multiple'), 'description-multiple');
+    });
+
+    it('passesTableFiltersImpl issue title/meta length empty short long', () => {
+        const base = {
+            url: 'https://example.com/page',
+            status: 200,
+            fetched: true,
+            contentType: 'text/html',
+        };
+        const empty = { ...base, title: '', metaDescription: '' };
+        const shortTitle = {
+            ...base,
+            title: 'Short',
+            metaDescription: 'x'.repeat(META_DESC_LEN_MIN),
+        };
+        const longTitle = {
+            ...base,
+            title: 'T'.repeat(TITLE_LEN_MAX + 1),
+            metaDescription: 'd'.repeat(META_DESC_LEN_MIN),
+        };
+        const shortDesc = {
+            ...base,
+            title: 'T'.repeat(TITLE_LEN_MIN),
+            metaDescription: 'Short desc',
+        };
+        const longDesc = {
+            ...base,
+            title: 'T'.repeat(TITLE_LEN_MIN),
+            metaDescription: 'D'.repeat(META_DESC_LEN_MAX + 1),
+        };
+        const ok = {
+            ...base,
+            title: 'T'.repeat(TITLE_LEN_MIN),
+            metaDescription: 'D'.repeat(META_DESC_LEN_MIN),
+        };
+        const media = {
+            url: 'https://example.com/a.png',
+            status: 200,
+            fetched: true,
+            kind: 'images',
+            tag: 'img[src]',
+            title: '',
+            metaDescription: '',
+        };
+
+        assert.equal(classifyTitleLengthIssue(empty), 'title-empty');
+        assert.equal(classifyMetaDescriptionLengthIssue(empty), 'description-empty');
+        assert.equal(classifyTitleLengthIssue(shortTitle), 'title-short');
+        assert.equal(classifyTitleLengthIssue(longTitle), 'title-long');
+        assert.equal(classifyMetaDescriptionLengthIssue(shortDesc), 'description-short');
+        assert.equal(classifyMetaDescriptionLengthIssue(longDesc), 'description-long');
+        assert.equal(classifyTitleLengthIssue(ok), null);
+        assert.equal(classifyMetaDescriptionLengthIssue(ok), null);
+        assert.equal(classifyTitleLengthIssue(media), null);
+
+        assert.equal(passesTableFiltersImpl(empty, { activeIssueFilter: 'title-empty' }), true);
+        assert.equal(passesTableFiltersImpl(ok, { activeIssueFilter: 'title-empty' }), false);
+        assert.equal(passesTableFiltersImpl(media, { activeIssueFilter: 'title-empty' }), false);
+        assert.equal(passesTableFiltersImpl(shortTitle, { activeIssueFilter: 'title-short' }), true);
+        assert.equal(passesTableFiltersImpl(longTitle, { activeIssueFilter: 'title-long' }), true);
+        assert.equal(passesTableFiltersImpl(empty, { activeIssueFilter: 'description-empty' }), true);
+        assert.equal(passesTableFiltersImpl(shortDesc, { activeIssueFilter: 'description-short' }), true);
+        assert.equal(passesTableFiltersImpl(longDesc, { activeIssueFilter: 'description-long' }), true);
+        assert.equal(passesTableFiltersImpl(ok, { activeIssueFilter: 'description-long' }), false);
+
+        assert.equal(normalizeIssueFilter('empty-title'), 'title-empty');
+        assert.equal(normalizeIssueFilter('short-title'), 'title-short');
+        assert.equal(normalizeIssueFilter('long-title'), 'title-long');
+        assert.equal(normalizeIssueFilter('meta-description-empty'), 'description-empty');
+        assert.equal(normalizeIssueFilter('short-description'), 'description-short');
+        assert.equal(normalizeIssueFilter('long-description'), 'description-long');
+
+        assert.match(titleLengthBadge(empty), /порожній/);
+        assert.match(titleLengthBadge(shortTitle), /короткий/);
+        assert.match(titleLengthBadge(longTitle), /довгий/);
+        assert.match(metaDescriptionLengthBadge(shortDesc), /короткий/);
+        assert.equal(titleLengthBadge(ok), '');
     });
 
     it('real HTML page still matches HTML tab', () => {
