@@ -1,6 +1,11 @@
 const robotsParser = require('robots-parser');
 const { fetch: undiciFetch } = require('undici');
-const { normalizePageUrl, isSameHost } = require('../shared/url-utils');
+const {
+    normalizePageUrl,
+    isSameHost,
+    isRedirectStatus,
+    resolveRedirectTarget,
+} = require('../shared/url-utils');
 const { getAuthHeadersForUrl } = require('./http-auth');
 const { emitSpiderResult } = require('./crawl-hooks');
 const { robotsCache, getRespectRobotsTxt } = require('./crawl-state');
@@ -84,19 +89,45 @@ async function timedFetch(url) {
     };
 }
 
+async function fetchRobotsTxt(startRobotsUrl) {
+    let currentUrl = startRobotsUrl;
+    const seen = new Set();
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+        if (seen.has(currentUrl)) {
+            return { robotsUrl: currentUrl, text: '' };
+        }
+        seen.add(currentUrl);
+
+        const response = await fetchPage(currentUrl);
+        if (isRedirectStatus(response.status)) {
+            const nextUrl = resolveRedirectTarget(currentUrl, response.headers.get('location'));
+            if (!nextUrl || !isSameHost(nextUrl, new URL(startRobotsUrl).hostname)) {
+                return { robotsUrl: currentUrl, text: '' };
+            }
+            currentUrl = nextUrl;
+            continue;
+        }
+        if (response.ok) {
+            return { robotsUrl: currentUrl, text: await response.text() };
+        }
+        return { robotsUrl: currentUrl, text: '' };
+    }
+    return { robotsUrl: currentUrl, text: '' };
+}
+
 async function getRobots(urlObject) {
     const host = urlObject.host;
     if (robotsCache.has(host)) {
         return robotsCache.get(host);
     }
 
-    const robotsUrl = `${urlObject.protocol}//${urlObject.host}/robots.txt`;
+    const startRobotsUrl = `${urlObject.protocol}//${urlObject.host}/robots.txt`;
+    let robotsUrl = startRobotsUrl;
     let text = '';
     try {
-        const response = await fetchPage(robotsUrl);
-        if (response.ok) {
-            text = await response.text();
-        }
+        const fetched = await fetchRobotsTxt(startRobotsUrl);
+        robotsUrl = fetched.robotsUrl;
+        text = fetched.text;
     } catch {
         // robots.txt відсутній — вважаємо все дозволеним
     }
@@ -146,7 +177,9 @@ function shouldBlockByRobotsTxt(parser, url) {
     if (!getRespectRobotsTxt()) {
         return false;
     }
-    return !parser.isAllowed(url, getActiveRobotsUserAgent());
+    // robots-parser returns undefined when URL host/scheme ≠ robots.txt URL
+    // (напр. http-robots vs https-сторінка) — це не явна заборона.
+    return parser.isAllowed(url, getActiveRobotsUserAgent()) === false;
 }
 
 async function isInternalRobotsDisallowed(url, allowedHostname) {

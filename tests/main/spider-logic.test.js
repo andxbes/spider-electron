@@ -309,6 +309,41 @@ describe('spider-logic', () => {
         assert.equal(results.find((e) => e.payload.title === 'New')?.payload.status, 200);
     });
 
+    it('crawl records http→https redirect without marking infinite when https already visited', async () => {
+        const win = mockWindow();
+        setFetchForTests(async (url) => {
+            if (url.includes('robots.txt')) {
+                return mockResponse({ status: 404 });
+            }
+            if (url.startsWith('http://example.com')) {
+                return mockResponse({
+                    status: 301,
+                    headers: { location: 'https://example.com/' },
+                });
+            }
+            return mockResponse({
+                status: 200,
+                headers: { 'content-type': 'text/html' },
+                body: '<html><head><title>Home</title></head></html>',
+            });
+        });
+
+        await crawl('https://example.com/', 'N/A', win);
+        win._events.length = 0;
+        await crawl('http://example.com/', 'N/A', win);
+
+        const summary = win._events.find((e) => (
+            e.channel === 'spider-result'
+            && e.payload.url === 'http://example.com/'
+            && e.payload.redirectHopCount === 1
+        ));
+        assert.ok(summary, 'http start should keep redirect summary');
+        assert.equal(summary.payload.status, 301);
+        assert.equal(summary.payload.redirectFinalUrl, 'https://example.com/');
+        assert.equal(summary.payload.redirectInfinite, false);
+        assert.equal(summary.payload.contentType, '');
+    });
+
     it('crawl marks redirect intermediates as redirectHopOnly', async () => {
         const win = mockWindow();
         setFetchForTests(async (url) => {

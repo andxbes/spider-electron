@@ -4,6 +4,7 @@ const {
     normalizePageUrl,
     getUrlExtension,
     getUrlPathnameLower,
+    canonicalizeHostname,
     isSameHost,
     isSkippableHref,
     isEmptyImageUrl,
@@ -91,6 +92,16 @@ describe('url-utils', () => {
     it('isSameHost compares hostnames', () => {
         assert.equal(isSameHost('https://a.com/x', 'a.com'), true);
         assert.equal(isSameHost('https://b.com', 'a.com'), false);
+        assert.equal(isSameHost('http://a.com/x', 'a.com'), true);
+        assert.equal(isSameHost('https://www.a.com/x', 'a.com'), true);
+        assert.equal(isSameHost('https://a.com/x', 'www.a.com'), true);
+        assert.equal(isSameHost('https://www.a.com/x', 'www.a.com'), true);
+        assert.equal(isSameHost('https://app.a.com/x', 'a.com'), false);
+    });
+
+    it('canonicalizeHostname strips leading www', () => {
+        assert.equal(canonicalizeHostname('www.Example.com.'), 'example.com');
+        assert.equal(canonicalizeHostname('example.com'), 'example.com');
     });
 
     it('getUrlPathnameLower lowercases pathname', () => {

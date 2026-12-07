@@ -289,7 +289,7 @@ async function crawl(url, referrer, browserWindow) {
             currentUrl = redirectUrl;
 
             if (visitedUrls.has(currentUrl)) {
-                redirectTracker.markInfinite(currentUrl);
+                // Ціль уже обійдена (sitemap / інший шлях) — це не цикл редиректів
                 emitRedirectChainSummary();
                 return;
             }

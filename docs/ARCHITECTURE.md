@@ -1,6 +1,6 @@
 # Spider-Electron — внутрішня документація
 
-> Останнє оновлення: 2026-12-03 (пошук за релевантністю URL; довжина Title/Meta завжди в комірці)  
+> Останнє оновлення: 2026-12-07 (фіксація http→https редиректу; robots www/http)  
 > Короткий довідник для розробки та правок. Детальніше про підтримку — [DOC_MAINTENANCE.md](./DOC_MAINTENANCE.md).
 
 ## Що це
@@ -70,6 +70,7 @@ tests/
 ├── main/html-parser.test.js
 ├── main/html-parse-pool.test.js
 ├── main/spider-logic.test.js
+├── main/crawl-network.test.js
 ├── main/crawl-hooks.test.js
 ├── main/plugins/og-meta.test.js
 ├── main/settings-persistence.test.js
@@ -208,9 +209,9 @@ Renderer
 **На кожній сторінці (`crawl`):**
 
 1. Skip, якщо URL вже в `visitedUrls` або ліміт досягнуто.
-2. Перевірка **robots.txt** (внутрішні URL) — якщо `Disallow` і увімкнено `respectRobotsTxt` (за замовч.), HTTP-запит **не** виконується: ні `crawl`, ні `probe`; `status: 0`. Якщо `respectRobotsTxt: false` — сторінки скануються, але `robotsAllowed` / `robotsRule` у результаті лишаються. Зовнішні URL перевіряються по HTTP навіть при забороні в robots.txt їхнього хоста.
+2. Перевірка **robots.txt** (внутрішні URL) — `getRobots` тягне `/robots.txt` з **follow 3xx** у межах сайту (`www`↔apex), парсер будується з **фінального** URL (щоб http-старт не лишав порожній robots і не ламав `isAllowed` для https-сторінок). Блок лише коли `isAllowed === false` (`undefined` через іншу схему/хост — не блок). Якщо `Disallow` і увімкнено `respectRobotsTxt` (за замовч.) — HTTP-запит **не** виконується: ні `crawl`, ні `probe`; `status: 0`. Якщо `respectRobotsTxt: false` — сторінки скануються, але `robotsAllowed` / `robotsRule` у результаті лишаються. Зовнішні URL перевіряються по HTTP навіть при забороні в robots.txt їхнього хоста.
 3. `fetch` з timeout **20s** для сторінок/probe (`FETCH_TIMEOUT_MS`), **60s** для sitemap XML (`SITEMAP_FETCH_TIMEOUT_MS`); `redirect: 'manual'`, User-Agent з налаштувань; пауза `requestDelayMs` (за замовч. 500 мс, jitter ±20%) перед кожним HTTP-запитом (сторінки, probe і sitemap); за наявності — `Authorization` (Basic/Bearer) **лише для URL з hostname скану**.
-4. **3xx** — фіксація `redirectUrl`, ланцюг до **20** переходів (`redirect-chain.js`); метадані на стартовому URL; **status** на стартовому URL — код **першого** редиректу (301/302…), не фінальний 200. Те саме для `probe`. При циклі або перевищенні ліміту — `redirectInfinite`. Enqueue цілі (лише той самий `hostname`); ціль redirect теж перевіряється robots.txt перед fetch. Probe **не** перезаписує URL, уже пройдені через `crawl` (`visitedUrls`).
+4. **3xx** — фіксація `redirectUrl`, ланцюг до **20** переходів (`redirect-chain.js`); метадані на **стартовому** URL (напр. `http://` → `https://`); **status** на старті — код **першого** редиректу (301/302…), не фінальний 200. Те саме для `probe`. Цикл лише якщо URL повторюється **в ланцюгу**; якщо ціль уже в `visitedUrls` з іншого шляху (sitemap) — summary без `redirectInfinite`. Enqueue / follow у межах сайту (`isSameHost`: hostname або `www.` ↔ apex). Ціль redirect перевіряється robots.txt перед fetch. Probe **не** перезаписує вже пройдені через `crawl` URL.
 5. **4xx/5xx** — `status` = код відповіді, `title` порожній.
 6. **200 HTML** — тіло відповіді парситься в **worker thread** (`html-parse-pool.js`): cheerio → title, meta, headings, OG, `collectPageLinks`. На main лишаються fetch, robots, черга, IPC. Хуки `crawl:extractPage` без `ctx.$` отримують уже зібрані поля (для додаткових полів без DOM).
 7. Якщо `<meta name="robots" content="nofollow">` — не додає нові посилання.
@@ -232,7 +233,7 @@ Renderer
 | HTTP timeout | **20000 ms** (сторінки/probe); **60000 ms** sitemap | `crawl-network.js` / `crawl-sitemap.js` |
 | Пауза між запитами | 500 ms (0–60000, jitter ±20%) | `request-delay.js`, налаштування |
 | User-Agent | з налаштувань (`userAgentPreset` / `userAgentCustom`) | `user-agents.js`, `setScanUserAgent` |
-| Область обходу | один `hostname` | ~146, ~210 |
+| Область обходу | один сайт: `hostname` + аліас `www.` (`canonicalizeHostname` у `url-utils.js`); схема http/https не розділяє | `isSameHost` |
 
 Зміни цих параметрів — правити `main.js` і оновити цю таблицю.
 
@@ -352,9 +353,9 @@ Renderer
 
 - **Тип** — вкладки `#contentTypeTabs` (див. вище); класифікація URL у `scanResults`:
   - `Media` / `JavaScript` / `CSS` — за `kind`, тегом (`img[src]`, `script[src]`, `link[rel=stylesheet]`) і розширенням URL; мають пріоритет над Content-Type;
-  - `HTML` — завантажені URL з `Content-Type: text/html` / `application/xhtml`, **якщо** ресурс не класифікований як Media/JS/CSS (щоб 404 HTML-сторінка на `img[src]` не дублювалась у HTML);
+  - `HTML` — завантажені URL з `Content-Type: text/html` / `application/xhtml`, **якщо** ресурс не класифікований як Media/JS/CSS (щоб 404 HTML-сторінка на `img[src]` не дублювалась у HTML); 3xx без HTML Content-Type дивитись у **Усі** + фільтр статусу;
   - `Усі` — усі записи в `scanResults`.
-- **Джерело** — внутрішні (той самий hostname скану) / піддомени (той самий реєстрований домен, інший hostname) / зовнішні (інший реєстрований домен). Прапорець `external` у `spider-result` лишається «не той hostname» (піддомени не обходяться), але UI класифікує за hostname, а не за цим прапорцем.
+- **Джерело** — внутрішні (той самий hostname скану або аліас `www.` ↔ apex) / піддомени (той самий реєстрований домен, інший hostname, напр. `app.`) / зовнішні (інший реєстрований домен). Прапорець `external` у `spider-result` з main збігається з `isSameHost` (www не зовнішнє; інші піддомени — так, їх не обходять). UI класифікує за hostname/`www`-аліасом, а не лише за прапорцем `external`.
 - **Домен** — `#domainFilter`, список hostname з результатів (групи Скан / Піддомени / Зовнішні); можна звузити таблицю й вихідні посилання до одного хоста.
 - Стан фільтрів — `activeContentFilter`, `activeSourceFilter`, `activeDomainFilter` у пам’яті; не скидається під час сканування.
 - Зміна фільтрів **не** перераховує таблицю в тому ж `change`-події: coalescing ~32 мс (idle) / 250 мс (скан). Списки статусів і доменів оновлюються лише коли змінюються результати (кожні 100 сторінок під час скану, кінець скану, дамп), а не при кожному виборі в селекті. Hostname кешується на рядку (`hostname`), щоб не парсити URL на кожен фільтр.
@@ -427,6 +428,7 @@ npm run make:mac       # macOS zip (з Linux); dmg — лише збірка н�
   - `shared/hook-registry` — waterfall, filter, unregister;
   - `main/crawl-hooks` — extract, emit, filter links;
   - `main/spider-logic` — парсинг HTML, robots/meta, черга, crawl/startSpider (mock fetch);
+  - `main/crawl-network` — fetch robots.txt з follow http→https, `shouldBlockByRobotsTxt`;
   - `main/settings-persistence` — normalize/save/load (mock `electron.app`);
   - `main/request-delay` — normalize, jitter, пауза перед fetch;
   - `main/http-auth` — Basic/Bearer, обмеження за hostname;

@@ -41,6 +41,17 @@ const TITLE_LEN_MAX = 60;
 const META_DESC_LEN_MIN = 120;
 const META_DESC_LEN_MAX = 160;
 
+function canonicalizeHostname(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
+    return host.startsWith('www.') ? host.slice(4) : host;
+}
+
+function isWwwAliasHostname(hostname, scanHostname) {
+    const left = canonicalizeHostname(hostname);
+    const right = canonicalizeHostname(scanHostname);
+    return Boolean(left) && left === right;
+}
+
 function getLinkSourceKind(entry, scanHostname = '') {
     const url = entry?.url || entry?.href || '';
     if (isEmptyImageUrl(url) || entry?.emptySrc === true) {
@@ -49,7 +60,7 @@ function getLinkSourceKind(entry, scanHostname = '') {
     const host = getLinkHostname(entry);
     const scanHost = String(scanHostname || '').toLowerCase().replace(/\.$/, '');
     if (host && scanHost) {
-        if (host === scanHost) {
+        if (host === scanHost || isWwwAliasHostname(host, scanHost)) {
             return 'internal';
         }
         if (isSameSiteHostname(host, scanHost)) {
@@ -93,7 +104,7 @@ function collectScanHostnames(entries, scanHostname = '') {
     const subdomains = [];
     const external = [];
     for (const host of [...hosts].sort((a, b) => a.localeCompare(b))) {
-        if (scanHost && host === scanHost) {
+        if (scanHost && (host === scanHost || isWwwAliasHostname(host, scanHost))) {
             internal.push(host);
         } else if (scanHost && isSameSiteHostname(host, scanHost)) {
             subdomains.push(host);
@@ -924,7 +935,11 @@ function isExternalUrlImpl(url, scanHostname = '') {
         return false;
     }
     try {
-        return new URL(url).hostname !== host;
+        const urlHost = new URL(url).hostname;
+        if (urlHost === host) {
+            return false;
+        }
+        return !isWwwAliasHostname(urlHost, host);
     } catch {
         return false;
     }

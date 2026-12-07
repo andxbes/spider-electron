@@ -28,8 +28,14 @@ function getUrlPathnameLower(href) {
     }
 }
 
+/** Apex ↔ www.apex вважаємо одним хостом для області обходу. */
+function canonicalizeHostname(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
+    return host.startsWith('www.') ? host.slice(4) : host;
+}
+
 function isSameHost(url, hostname) {
-    return new URL(url).hostname === hostname;
+    return canonicalizeHostname(new URL(url).hostname) === canonicalizeHostname(hostname);
 }
 
 const EMPTY_IMAGE_URL = 'spider-electron:empty-img';
@@ -124,6 +130,7 @@ module.exports = {
     normalizePageUrl,
     getUrlExtension,
     getUrlPathnameLower,
+    canonicalizeHostname,
     isSameHost,
     isSkippableHref,
     isEmptyImageUrl,

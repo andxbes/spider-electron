@@ -394,17 +394,20 @@ describe('ui-logic', () => {
     it('getLinkSourceKind marks same-site hosts as subdomain, not external', () => {
         const scan = 'example.com';
         assert.equal(getLinkSourceKind({ url: 'https://example.com/page' }, scan), 'internal');
-        assert.equal(getLinkSourceKind({ url: 'https://www.example.com/' }, scan), 'subdomain');
+        assert.equal(getLinkSourceKind({ url: 'https://www.example.com/' }, scan), 'internal');
+        assert.equal(getLinkSourceKind({ url: 'http://example.com/' }, scan), 'internal');
         assert.equal(getLinkSourceKind({ url: 'https://app.example.com/login', external: true }, scan), 'subdomain');
         assert.equal(getLinkSourceKind({ url: 'https://cdn.other.com/a.png', external: true }, scan), 'external');
         assert.equal(formatLinkSourceKindLabel('subdomain'), 'Піддомен');
+        assert.equal(isExternalLinkImpl({ url: 'https://www.example.com/' }, scan), false);
         assert.equal(isExternalLinkImpl({ url: 'https://app.example.com/login', external: true }, scan), false);
         assert.equal(isExternalLinkImpl({ url: 'https://cdn.other.com/a.png', external: true }, scan), true);
         assert.equal(getLinkHostname({ url: 'https://other.test/x', hostname: 'app.example.com' }), 'app.example.com');
         assert.equal(getLinkSourceKind({ url: 'https://other.test/x', hostname: 'cdn.example.com' }, scan), 'subdomain');
         const normalized = normalizeLinkEntryImpl({ url: 'https://WWW.Example.com/page' }, scan);
         assert.equal(normalized.hostname, 'www.example.com');
-        assert.equal(getLinkSourceKind(normalized, scan), 'subdomain');
+        assert.equal(normalized.external, false);
+        assert.equal(getLinkSourceKind(normalized, scan), 'internal');
     });
 
     it('source and domain filters separate subdomains from external hosts', () => {
@@ -627,6 +630,19 @@ describe('ui-logic', () => {
         };
         assert.equal(matchesResourceTypeFilterImpl(row, 'html'), true);
         assert.equal(matchesResourceTypeFilterImpl(row, 'media'), false);
+    });
+
+    it('HTML tab excludes 3xx rows without HTML Content-Type', () => {
+        const redirectRow = {
+            url: 'http://example.com/',
+            status: 301,
+            contentType: '',
+            fetched: true,
+            redirectHopCount: 1,
+            redirectFinalUrl: 'https://example.com/',
+        };
+        assert.equal(matchesResourceTypeFilterImpl(redirectRow, 'html'), false);
+        assert.equal(matchesResourceTypeFilterImpl(redirectRow, 'all'), true);
     });
 
     it('matchesStatusFilter supports groups and exact codes', () => {
